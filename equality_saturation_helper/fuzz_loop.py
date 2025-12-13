@@ -48,10 +48,10 @@ def main():
     parser = argparse.ArgumentParser(description="fuzzing loop helper")
     parser.add_argument("-o", "--output_path", type=str, help="directory path of output path", required=True)
     parser.add_argument("-s", "--script_path", type=str, help="path of fuzzing script", required=True)
-    parser.add_argument("-m", "--model_type", type=str, help="torch/onnx/tensorflow", required=True)
+    parser.add_argument("-m", "--model_type", type=str, help="torch/onnx/tensorflow/mindspore", required=True)
     parser.add_argument("-b", "--backend_type", type=str, help="backend", required=True)
     parser.add_argument("-p", "--parallel", type=int, help="how many cores", required=True)
-    parser.add_argument("-t", "--backend_target", type=str, help="cpu/gpu", default="cpu")
+    parser.add_argument("-t", "--backend_target", type=str, help="cpu/gpu/ascend", default="cpu")
     parser.add_argument("-r", "--running-time", type=int, help="time for running (s), -1 for never stop, default -1",
                         default=-1)
     parser.add_argument("-a", "--appended_args", type=str, help="appended arguments for the script", default="")

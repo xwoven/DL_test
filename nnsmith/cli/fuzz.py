@@ -135,6 +135,12 @@ class FuzzingLoop:
         )
 
         model_cfg = self.cfg["model"]
+        
+        # 如果model.type未设置，则默认使用backend.type
+        if not cfg["model"].get("type"):
+            cfg["model"]["type"] = cfg["backend"]["type"]
+            FUZZ_LOG.info(f"Using backend type '{cfg['backend']['type']}' as model type")
+
         self.ModelType = Model.init(
             model_cfg["type"], backend_target=cfg["backend"]["target"]
         )

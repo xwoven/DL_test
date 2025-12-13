@@ -192,7 +192,12 @@ class Model(ABC):
             self.dotstring = ir.to_dot()
 
     def dump_viz(self, path: PathLike) -> None:
-        viz_dot(self.dotstring, path)
+        try:
+            viz_dot(self.dotstring, path)
+        except Exception as e:
+            from nnsmith.logging import VIZ_LOG
+            VIZ_LOG.error(f"Failed to visualize graph to {path}: {e}")
+            VIZ_LOG.error(f"Continuing without visualization")
 
     @staticmethod
     def skip_dtypes() -> List[DType]:
@@ -245,11 +250,27 @@ class Model(ABC):
             return ONNXModelCPU
         elif name == "tensorflow":
             from nnsmith.materialize.tensorflow import TFModelCPU, TFModelCUDA
-
             if backend_target == "gpu" or backend_target == "cuda":
                 # XLA must align device location of eager mode execution.
                 return TFModelCUDA
             return TFModelCPU
+        
+        elif name == "mindspore":
+            from nnsmith.materialize.mindspore import MSModelCPU, MSModelGPU, MSModelAscend
+            
+            if backend_target == "gpu":
+                return MSModelGPU
+            elif backend_target == "ascend":
+                return MSModelAscend
+            return MSModelCPU        
+        elif name == "openvino":
+            # OpenVINO 后端复用 ONNX 模型生成
+            from nnsmith.materialize.onnx import ONNXModelCPU, ONNXModelCUDA
+
+            if backend_target == "gpu" or backend_target == "cuda":
+                return ONNXModelCUDA
+            return ONNXModelCPU
+        
 
         raise ValueError(
             f"Unsupported: ModelType={name} for BackendTarget={backend_target}"
@@ -282,8 +303,22 @@ class TestCase:
         return TestCase(model, oracle)
 
     def dump(self, root_folder: str):
-        if self.model and self.model.dotstring:
-            self.model.dump_viz(os.path.join(root_folder, "graph.png"))
+        if self.model:
+            dot_content = self.model.dotstring
+            if dot_content is None:
+                try:
+                    dot_content = self.model.gir.to_dot()
+                except Exception:
+                    dot_content = None
+
+            if dot_content:
+                dot_dir = os.path.join(root_folder, self.model.name_prefix())
+                os.makedirs(dot_dir, exist_ok=True)
+                with open(os.path.join(dot_dir, "graph.dot"), "w") as f:
+                    f.write(dot_content)
+
+            if self.model.dotstring:
+                self.model.dump_viz(os.path.join(root_folder, "graph.png"))
 
         self.model.dump(
             os.path.join(

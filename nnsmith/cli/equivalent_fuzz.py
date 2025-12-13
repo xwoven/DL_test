@@ -8,6 +8,8 @@ from equality_saturation_helper.helper import EquivalentGraphHelper, FFIHelper, 
 from numpy import testing
 import re
 
+from nnsmith.util import viz_dot_file
+
 RE_MISMATCH = r"Mismatched elements: \d+ / \d+ \((.*?)%\)"
 VALIDATE_TIMES = 1
 
@@ -23,10 +25,16 @@ class EquivalentFuzzingLoop(FuzzingLoop):
 
     def execute_testcase(self,
                          testcase: TestCase,
-                         crash_safe: bool = False,
+                         crash_safe: Optional[bool] = None,
                          timeout: Optional[int] = None,
                          file_path_for_subprocess_log=None
                          ) -> Union[Dict[str, np.ndarray], BugReport]:
+        # Default to fuzz config so backends that may segfault (e.g., OpenVINO) run in a subprocess when requested.
+        if crash_safe is None:
+            crash_safe = self.cfg["fuzz"].get("crash_safe", False)
+        if timeout is None:
+            timeout = self.cfg["fuzz"].get("test_timeout", None)
+
         bug_or_res = self.factory.checked_compile_and_exec(
             testcase, crash_safe=crash_safe, timeout=timeout, file_path_for_subprocess_log=file_path_for_subprocess_log
         )
@@ -121,7 +129,12 @@ class EquivalentFuzzingLoop(FuzzingLoop):
         # model.refine_weights()  # either random generated or gradient-based.
         model.set_grad_check(self.cfg["mgen"]["grad_check"])
         # print([(name, param) for name, param in model.torch_model.named_parameters()])
-        oracle = model.make_oracle()
+        try:
+            oracle = model.make_oracle()
+        except Exception as e:
+            print(ir.to_dot())
+            raise e
+        
         return TestCase(model, oracle)
 
     def validate_results(self, testcase1: TestCase, testcase2: TestCase,
@@ -213,12 +226,18 @@ class EquivalentFuzzingLoop(FuzzingLoop):
                     # FUZZ_LOG.info(f"[{time.time() - start_time}]memory usage 1: {psutil.Process().memory_info().rss}")
                     eq_graph_helper.initialize_inner_graph()
                     saturation_start = time.time()
+                    
+                    #运行等价饱和规则
+                    
                     eq_graph_helper.run_saturation()
                     time_stat["saturation"] = time.time() - saturation_start
                     # eq_graph_helper.test_helper_lib()
                     generate_egraph_start = time.time()
                     # ir2, graph_output_map = eq_graph_helper.randomly_generate_an_equivalent_graph()
                     ir2, graph_output_map = eq_graph_helper.find_the_most_complex_equivalent_graph()
+                    # Ensure every source output has a mapping; fall back to identity when helper omits entries.
+                    for src_out in ir.leaf_var():
+                        graph_output_map.setdefault(src_out, src_out)
                     if ir2 is None:
                         continue
                     # FUZZ_LOG.info(f"[{time.time() - start_time}]memory usage 2: {psutil.Process().memory_info().rss}")
@@ -226,7 +245,9 @@ class EquivalentFuzzingLoop(FuzzingLoop):
                     # FUZZ_LOG.info(f"[{time.time() - start_time}]memory usage 3: {psutil.Process().memory_info().rss}")
                     time_stat["egraph_gen"] = time.time() - generate_egraph_start
                     testcase_1 = self.gir_to_testcase(ir)
+                    # todo use ir2
                     testcase_2 = self.gir_to_testcase(ir2)
+                    # testcase_2 = self.gir_to_testcase(ir)
 
                     # make weights consistent
                     self.make_inputs_and_weights_consist(testcase_1, testcase_2)
@@ -336,10 +357,20 @@ class EquivalentFuzzingLoop(FuzzingLoop):
                                      filters=self.filters,
                                      msg=f"throw an exception during testing")
                     elif best_bug_report.symptom == Symptom.EQ_IS_WRONG and self.save_eq_is_wrong:
+                        output_dir = self.status.get_next_bug_path()
                         check_result(best_bug_report,
                                      odir=output_dir,
                                      filters=self.filters,
                                      msg=f"eq is wrong")
+                        #渲染t1和t2的dot文件
+                        t1_dot_file = os.path.join(output_dir, "t1","model","graph.dot")
+                        t2_dot_file = os.path.join(output_dir, "t2","model","graph.dot")
+                        
+                        if os.path.exists(t1_dot_file):
+                            viz_dot_file(t1_dot_file)
+                        if os.path.exists(t2_dot_file):
+                            viz_dot_file(t2_dot_file)
+                        
                     elif best_bug_report.symptom == Symptom.EQ_INCONSISTENCY:
                         check_result(best_bug_report,
                                      odir=output_dir,
@@ -364,7 +395,8 @@ class EquivalentFuzzingLoop(FuzzingLoop):
                     f"Timing: {''.join(f'{k}: {1000 * v:.1f}ms, ' for (k, v) in time_stat_list)}"
                 )
                 self.status.n_testcases += 1
-                passed += 1
+                if best_bug_report is None:
+                    passed += 1
         except KeyboardInterrupt:
             pass
         FUZZ_LOG.info(f"Total {self.status.n_testcases} testcases executed.")

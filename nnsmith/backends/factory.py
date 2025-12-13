@@ -460,5 +460,37 @@ class BackendFactory(ABC):
             from nnsmith.backends.infinitensor import IT
 
             return IT(target=target, optmax=optmax, **kwargs)
+        elif name == "mindspore":
+            from nnsmith.backends.mind import MindSporeBackend
+
+            return MindSporeBackend(
+                target=target,
+                optmax=optmax,
+                **kwargs,
+            )
+        elif name == "openvino":
+            from nnsmith.backends.openvino import OpenVINO
+
+            return OpenVINO(
+                target=target,
+                optmax=optmax,
+                **kwargs,
+            )
+        elif name == "iree":
+            from nnsmith.backends.iree import IREE
+
+            return IREE(
+                target=target,
+                optmax=optmax,
+                **kwargs,
+            )
+        elif name == "mnn":
+            from nnsmith.backends.mnn import MNNBackend
+
+            return MNNBackend(
+                target=target,
+                optmax=optmax,
+                **kwargs,
+            )
         else:
             raise ValueError(f"unknown backend: {name}")

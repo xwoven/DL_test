@@ -241,7 +241,9 @@ def forward_fn(op: Transpose):
 @operator_impl(Dense)
 def forward_fn(op: Dense):
     return layers.Dense(
-        units=op.ofeat, dtype=op.input_like[0].dtype.tensorflow(), autocast=False
+        units=op.ofeat, 
+        dtype=op.input_like[0].dtype.tensorflow(),
+        autocast=False
     )
 
 

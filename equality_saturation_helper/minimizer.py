@@ -1,6 +1,7 @@
 from nnsmith.materialize import Render, BugReport, TestCase, Model
 from nnsmith.materialize.onnx import ONNXModel
 from nnsmith.materialize.torch import TorchModel
+from nnsmith.materialize.mindspore import MSModel
 from nnsmith.backends import BackendFactory
 from nnsmith.gir import GraphIR, InstIR
 from equality_saturation_helper import bug_code_generation
@@ -153,6 +154,10 @@ class Minimizer():
                 output_str = bug_code_generation.generation_tensorflow_to_xla(
                     os.path.join(testcase0_path, "model", "tfnet"), os.path.join(testcase1_path, "model", "tfnet"),
                     input_dict_0, input_dict_1, output_map=output_map, backend_target=self.backend_target)
+            case "mindspore":
+                output_str = bug_code_generation.generation_mindspore_to_onnx(
+                        model_0, model_1, input_dict_0, input_dict_1, 
+                        output_map=output_map, backend_target=self.backend_target)
             case _:
                 raise NotImplementedError
 

@@ -16,9 +16,9 @@ import tensorflow as tf  # type: ignore
 from multipledispatch import dispatch  # type: ignore
 import random
 
+
+#GPU设备选择机制
 cuda_string: Optional[str] = None
-
-
 def get_cuda_string() -> str:
     global cuda_string
     gpus = tf.config.list_logical_devices("GPU")

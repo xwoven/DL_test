@@ -11,3 +11,5 @@ HELPER_LOG = logging.getLogger("eq_helper")
 
 TF_LOG = logging.getLogger("gen|tf")
 TORCH_LOG = logging.getLogger("gen|torch")
+##适配mindspore
+# MS_log = logging.getLogger("gen|ms")

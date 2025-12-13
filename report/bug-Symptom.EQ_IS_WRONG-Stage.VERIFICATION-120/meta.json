@@ -1,0 +1,1 @@
+{"system": "mindspore", "symptom": "eq_is_wrong", "stage": "verification", "version": "unknown", "version_id": null, "other_info": {"output_map": {"v8_0": "v8_0", "v4_1": "v10_1", "v4_0": "v10_0"}}}

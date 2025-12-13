@@ -1,0 +1,1 @@
+{"system": "openvino", "symptom": "eq_inconsistency", "stage": "verification", "version": "", "version_id": null, "other_info": {"output_map": {"v0_0": "v5_0", "v5_0": "v7_0", "v6_0": "v9_0"}}}

@@ -45,7 +45,7 @@ def register_seed_setter(
 
 
 def set_seed(seed: int, names: List = None):
-    if names is None:
+    if names == None:
         names = SEED_SETTERS.keys()
     for name in names:
         SEED_SETTERS[name](seed)
@@ -136,6 +136,63 @@ def viz_dot(dotobj, filename: str = None):
         dotobj.draw(filename)
 
 
+def viz_dot_file(dotfile_path: str, output_path: str = None):
+    """从文件读取DOT格式并生成图片，避免命令行参数过长问题
+    
+    Args:
+        dotfile_path: DOT文件路径
+        output_path: 输出图片路径，默认为DOT文件同目录下同名.png文件
+    """
+    if not HAS_PYGRAPHVIZ:
+        VIZ_LOG.warning("缺少pygraphviz，无法生成可视化图片")
+        return
+    
+    if not _check_dot_install():
+        VIZ_LOG.warning("无法找到graphviz的dot命令，跳过图片生成")
+        return
+    
+    if not os.path.exists(dotfile_path):
+        VIZ_LOG.error(f"DOT文件不存在: {dotfile_path}")
+        return
+    
+    try:
+        # 确定输出路径
+        if output_path is None:
+            base_name = os.path.splitext(dotfile_path)[0]
+            output_path = f"{base_name}.png"
+        
+        # 读取DOT文件内容
+        with open(dotfile_path, 'r') as f:
+            dot_content = f.read()
+        
+        # 使用pygraphviz渲染
+        try:
+            graph = pgv.AGraph(dot_content)
+            graph.layout('dot')  # 使用dot布局算法
+            graph.draw(output_path)
+            VIZ_LOG.info(f"成功生成图片: {output_path}")
+        except Exception as e:
+            # 尝试分块处理或通过临时文件处理
+            VIZ_LOG.warning(f"使用pygraphviz渲染失败，尝试使用系统命令: {e}")
+            # 使用系统命令处理
+            import subprocess
+            try:
+                result = subprocess.run(
+                    ['dot', '-Tpng', '-o', output_path, dotfile_path],
+                    capture_output=True,
+                    text=True,
+                    check=False
+                )
+                if result.returncode != 0:
+                    raise RuntimeError(f"dot命令执行失败: {result.stderr}")
+                VIZ_LOG.info(f"使用命令行方式成功生成图片: {output_path}")
+            except Exception as cmd_err:
+                VIZ_LOG.error(f"处理DOT时发生异常: {cmd_err}")
+                
+    except Exception as e:
+        VIZ_LOG.error(f"处理DOT文件时发生错误: {e}")
+
+
 def op_filter(topset, include=None, exclude=None):
     if include is not None and exclude is not None:
         # use either include or exclude
@@ -164,4 +221,4 @@ def hijack_patch_requires(patch_paths: Union[PathLike, List[PathLike]]):
         ), f"No patch found in the {f} after checking `@patch_requires(`"
         spec = spec_from_file_location("nnsmith.ext.patch_requires", f)
         spec.loader.exec_module(module_from_spec(spec))
-        MGEN_LOG.info(f"Import patch_requires from {f}")
+        MGEN_LOG.info(f"import patch_requires from {f}")

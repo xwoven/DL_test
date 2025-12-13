@@ -16,6 +16,7 @@ to narrow those specifications, we look at the following methods:
    operator specifactions in backend (see nnsmith/abstract/extension).
 """
 
+import logging
 import os
 import tempfile
 from copy import deepcopy
@@ -36,12 +37,28 @@ from nnsmith.abstract.op import (
     Input,
     Placeholder,
     concretize_op,
-    Conv1d, NCHWConv2d, NearestInterp, LinearInterp, BilinearInterp, BicubicInterp, TrilinearInterp, Split2, Clip
+    Conv1d, NCHWConv2d, NearestInterp, LinearInterp, BilinearInterp, BicubicInterp, TrilinearInterp, Clip,
+    Split2   
 )
 from nnsmith.backends import BackendFactory
 from nnsmith.gir import GraphIR, InstExpr
 from nnsmith.logging import DTEST_LOG
 from nnsmith.materialize import Model, TestCase
+
+# 配置 DTEST_LOG
+DTEST_LOG = logging.getLogger("DTEST_LOG")
+DTEST_LOG.setLevel(logging.DEBUG)  # 设置日志级别
+
+# 创建文件处理器
+file_handler = logging.FileHandler("/home/nanchang/XW/mind.log")
+file_handler.setLevel(logging.DEBUG)
+
+# 创建日志格式
+formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
+file_handler.setFormatter(formatter)
+
+# 将文件处理器添加到日志记录器
+DTEST_LOG.addHandler(file_handler)
 
 NNSMITH_CACHE_DIR = user_cache_dir(f"nnsmith-{__version__}")
 

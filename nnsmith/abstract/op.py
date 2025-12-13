@@ -142,6 +142,8 @@ def broadcast_shapes(
         return shapes[0]
     max_dim = max(map(lambda x: len(x), shapes))
     out_shape = [None] * max_dim
+    
+    ## Add error
     for j in range(max_dim):
         i = -j - 1
         args_dim_sz = [_prepend_to(x, max_dim)[i] for x in shapes]
@@ -149,6 +151,8 @@ def broadcast_shapes(
             out_shape[i] = z3.simplify(z3_bcast(*args_dim_sz))
         else:
             out_shape[i] = int_bcast(*args_dim_sz)
+    # for i in range(max_dim):
+    #     out_shape[i] = shapes[i]
     return out_shape
 
 
@@ -194,7 +198,9 @@ def broadcast_cons_binary(*shapes: List[Union[z3.ExprRef, int]]) -> List[z3.Bool
                     z3.Or(
                         nnsmith_eq(lhs[i], 1),
                         nnsmith_eq(rhs[i], 1),
-                        nnsmith_eq(lhs[i], rhs[i]),
+                        # Add error
+                        # nnsmith_eq(lhs[i], 1),
+                        # nnsmith_eq(rhs[i], 1),
                     )
                 )
             )
@@ -203,6 +209,8 @@ def broadcast_cons_binary(*shapes: List[Union[z3.ExprRef, int]]) -> List[z3.Bool
                     nnsmith_eq(lhs[i], 1)
                     or nnsmith_eq(rhs[i], 1)
                     or nnsmith_eq(lhs[i], rhs[i])
+                    # Add error
+                    # nnsmith_eq(lhs[i], rhs[i])                    
             )
             # TODO(JK): enable this after fixing issue #2
             # assert valid, "Invalid broadcast shapes lhs={}, rhs={}".format(lhs, rhs)
@@ -286,9 +294,9 @@ class AbsOpBase(ABC):
         return len(cls.in_dtypes[0]) if len(cls.in_dtypes) > 0 else 0
 
     @classmethod
-    def n_output(cls):
-        assert cls.out_dtypes is not None
-        return len(cls.out_dtypes[0]) if len(cls.out_dtypes) > 0 else 0
+    def n_output(self):
+        assert self.out_dtypes is not None
+        return len(self.out_dtypes[0]) if len(self.out_dtypes) > 0 else 0
 
     @classmethod
     def get_num_var_param(cls):
@@ -1626,6 +1634,8 @@ class Transpose(UnaryOpBase):
 
     def _init_swap_dims(self, input_shape: List[Union[int, z3.ExprRef]]):
         ConstraintCheck.ge(len(input_shape), 2)
+        ####  fail_ir  使用mindspore参数化设计
+        
         self.inp_ranks = [len(input_shape)]
         if "dim0" not in self.extra_attrs or "dim1" not in self.extra_attrs:
             max_dim = len(input_shape) - 1
@@ -2099,6 +2109,7 @@ class Split(AbsOpBase):
         return [(out_abs_tensor[0].ndims, out_abs_tensor[0].dtype)]
 
 
+## error
 @mark_materialize("core")
 class Split2(Split):
     out_dtypes = [(i, i) for i in DTYPE_GEN_ALL]

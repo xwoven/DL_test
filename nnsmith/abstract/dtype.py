@@ -16,6 +16,9 @@ class DType(Enum):
     int16 = "int16"
     int32 = "int32"
     int64 = "int64"
+    
+    #添加mindspore 特有的数据类型
+    # bffloat16 = "bffloat16"
     bool = "bool"
     complex64 = "complex64"
     complex128 = "complex128"
@@ -173,6 +176,54 @@ class DType(Enum):
             tf.bool: DType.bool,
         }[dtype]
 
+    def mindspore(self) -> "ms.dtype":
+        """返回对应的 MindSpore 数据类型"""
+        import mindspore as ms
+        
+        return {
+            DType.float16: ms.float16,
+            DType.float32: ms.float32,
+            DType.float64: ms.float64,
+            DType.uint8: ms.uint8,
+            DType.uint16: ms.uint16,
+            DType.uint32: ms.uint32,
+            DType.uint64: ms.uint64,
+            DType.int8: ms.int8,
+            DType.int16: ms.int16,
+            DType.int32: ms.int32,
+            DType.int64: ms.int64,
+            DType.complex64: ms.complex64,
+            DType.complex128: ms.complex128,
+            DType.bool: ms.bool_,
+            
+            # mindspore特有 bfloat16
+            # DType.bfloat16: ms.bfloat16,
+        }[self]
+
+    @staticmethod
+    def from_mindspore(dtype) -> "DType":
+        """从 MindSpore 数据类型转换为 DType"""
+        import mindspore as ms
+        
+        return {
+            ms.float16: DType.float16,
+            ms.float32: DType.float32,
+            ms.float64: DType.float64,
+            ms.uint8: DType.uint8,
+            ms.uint16: DType.uint16,
+            ms.uint32: DType.uint32,
+            ms.uint64: DType.uint64,
+            ms.int8: DType.int8,
+            ms.int16: DType.int16,
+            ms.int32: DType.int32,
+            ms.int64: DType.int64,
+            ms.complex64: DType.complex64,
+            ms.complex128: DType.complex128,
+            ms.bool_: DType.bool,
+            # mindspore特有 bfloat16
+            # ms.bfloat16: DType.bfloat16,
+        }[dtype]
+
     def sizeof(self) -> int:
         return {
             DType.float16: 2,
@@ -204,6 +255,8 @@ DTYPE_GEN_INTS = [
     DType.int64,
     DType.uint8,
 ]
+DTYPE_GEN_FLOATS_INTS = DTYPE_GEN_FLOATS + DTYPE_GEN_INTS
 DTYPE_GEN_COMPLEX = [DType.complex64, DType.complex128]
 DTYPE_GEN_ALL = DTYPE_GEN_FLOATS + DTYPE_GEN_INTS + DTYPE_GEN_COMPLEX
 DTYPE_GEN_NON_BOOL = [dtype for dtype in DTYPE_GEN_ALL if dtype != DType.bool]
+

@@ -1,6 +1,7 @@
 from nnsmith.materialize import Render, BugReport, TestCase, Model
 from nnsmith.materialize.onnx import ONNXModel
 from nnsmith.materialize.torch import TorchModel
+from nnsmith.materialize.mindspore import MSModel
 from nnsmith.backends import BackendFactory
 import argparse
 import os
@@ -591,6 +592,291 @@ def generation_onnx_to_infinitensor(model_0: ONNXModel,
 
     return output_str
     
+def mindspore_to_onnx(mindir_path: Optional[str] = None,
+                      output_names: List[str] = None,
+                      input_dict: Optional[Dict] = None,
+                      data_output_path: Optional[str] = None,
+                      onnx_path: Optional[str] = None,
+                      index: int = 0,
+                      output_import: bool = False,
+                      enable_opt: bool = True) -> str:
+    if data_output_path is not None and input_dict is not None:
+        with open(data_output_path, "wb+") as f:
+            pickle.dump(input_dict, f)
+
+    graph_optimization_level = "ort.GraphOptimizationLevel.ORT_ENABLE_ALL" \
+        if enable_opt else "ort.GraphOptimizationLevel.ORT_DISABLE_ALL"
+
+    output = ""
+    if output_import:
+        output += "\n".join([
+            "import onnxruntime as ort",
+            "import numpy as np",
+            "import pickle",
+            "from numpy import testing",
+            "import mindspore as ms",
+            "from mindspore import Tensor",
+            "import os"
+        ])
+        output += "\n\n"
+    
+    if onnx_path is None and mindir_path is not None:
+        onnx_path = f"model_{index}.onnx"
+        
+    if mindir_path is not None:
+        output += f"mindir_path_{index} = '{mindir_path}'\n"
+        output += f"onnx_path_{index} = '{onnx_path}'\n"
+        
+        # 加载数据以获取输入形状
+        output += f"input_dict_{index} = pickle.load(open('{data_output_path}', 'rb'))\n"
+        output += f"input_names_{index} = list(input_dict_{index}.keys())\n"
+        output += f"input_shapes_{index} = {{key: val.shape for key, val in input_dict_{index}.items()}}\n"
+        output += f"output_names_{index} = {output_names}\n\n"
+        
+        # 使用MS API进行转换
+        output += f"graph_{index} = ms.load(mindir_path_{index})\n"
+        output += f"model_{index} = ms.nn.GraphCell(graph_{index})\n\n"
+        
+        output += f"export_inputs_{index} = []\n"
+        output += f"for name in input_names_{index}:\n"
+        output += f"{TAB}export_inputs_{index}.append(Tensor(input_dict_{index}[name]))\n\n"
+        
+        output += f"if len(export_inputs_{index}) == 1:\n"
+        output += f"{TAB}ms.export(model_{index}, export_inputs_{index}[0], file_name=onnx_path_{index}, file_format='ONNX')\n"
+        output += f"else:\n"
+        output += f"{TAB}ms.export(model_{index}, tuple(export_inputs_{index}), file_name=onnx_path_{index}, file_format='ONNX')\n\n"
+    
+    # 使用ONNX Runtime运行模型
+    output += f"sess_options_{index} = ort.SessionOptions()\n"
+    output += f"sess_options_{index}.graph_optimization_level = {graph_optimization_level}\n"
+    output += f"sess_{index} = ort.InferenceSession('{onnx_path}'," \
+              f"providers=['CPUExecutionProvider']," \
+              f"sess_options=sess_options_{index})\n"
+    output += f"sess_res_{index} = sess_{index}.run(output_names_{index}, input_dict_{index})\n"
+    output += f"output_{index} = dict(zip(output_names_{index}, sess_res_{index}))\n"
+
+    return output
+
+def mindspore_to_onnx_code(model: MSModel, 
+                           input_dict: Dict, 
+                           data_output_path: str,
+                           index: int = 0,
+                           output_import: bool = False,
+                           device: Optional[str] = None) -> str:
+    """
+    生成将MindSpore模型转换为ONNX并执行的代码
+    
+    Args:
+        model: MindSpore模型实例
+        input_dict: 输入数据字典
+        data_output_path: 输入数据保存路径
+        index: 索引标识
+        output_import: 是否输出导入语句
+        device: 设备类型（"cpu"/"gpu"/"ascend"）
+    
+    Returns:
+        str: 生成的执行代码
+    """
+    np.set_printoptions(threshold=np.inf, linewidth=np.inf)
+    with open(data_output_path, "wb+") as f:
+        pickle.dump(input_dict, f)
+    
+    output = ""
+    if output_import:
+        output += "\n".join([
+            "import mindspore as ms",
+            "import numpy as np",
+            "import pickle",
+            "from numpy import testing",
+            "import onnxruntime as ort",
+            "from mindspore import Tensor",
+            "import os"
+        ])
+        output += "\n\n"
+
+    if device:
+        output += f"ms.set_context(device_target='{device.upper()}')\n\n"
+    
+    output_names = list(model.output_like.keys())
+    input_names = list(input_dict.keys())
+    
+    # 添加模型定义代码
+    output += model.emit_def(mod_name=f"model_{index}", mod_cls=f"Model{index}")
+    output += f"output_names_{index} = {output_names}\n"
+    output += f"input_names_{index} = {input_names}\n"
+    output += f"input_dict_{index} = pickle.load(open('{data_output_path}', 'rb'))\n\n"
+    
+    # 准备输入数据用于导出
+    output += f"# 准备导出用输入数据\n"
+    output += f"export_inputs_{index} = []\n"
+    output += f"for name in input_names_{index}:\n"
+    output += f"{TAB}export_inputs_{index}.append(Tensor(input_dict_{index}[name]))\n\n"
+    
+    # 导出为ONNX
+    output += f"# 导出为ONNX格式\n"
+    output += f"if len(export_inputs_{index}) == 1:\n"
+    output += f"{TAB}ms.export(model_{index}, export_inputs_{index}[0], file_name='{index}.onnx', file_format='ONNX')\n"
+    output += f"else:\n"
+    output += f"{TAB}ms.export(model_{index}, tuple(export_inputs_{index}), file_name='{index}.onnx', file_format='ONNX')\n"
+    
+    return output
+
+def generation_mindspore_to_onnx(model_0: MSModel,
+                                 model_1: MSModel, 
+                                 input_dict_0: Optional[Dict] = None, 
+                                 input_dict_1: Optional[Dict] = None, 
+                                 output_map: Optional[Dict] = None, 
+                                 backend_target: Optional[str] = None):
+    """
+    生成比较MindSpore和ONNX模型执行结果的测试代码
+    
+    Args:
+        model_0: 第一个MindSpore模型
+        model_1: 第二个MindSpore模型
+        input_dict_0: 第一个模型的输入数据
+        input_dict_1: 第二个模型的输入数据
+        output_map: 输出名称映射字典
+        backend_target: 后端目标设备
+    
+    Returns:
+        str: 生成的测试代码
+    """
+    output_str = ""
+    output_str += "\n".join([
+            "import mindspore as ms",
+            "import numpy as np",
+            "from numpy import testing",
+            "import pickle",
+            "import onnx",
+            "import onnxruntime as ort",
+            "from mindspore import Tensor, nn",
+            "import os"
+        ])
+    output_str += "\n\n"
+    
+    
+    print("generation_mindspore_to_onnx")
+    print("generation_mindspore_to_onnx")
+    print("generation_mindspore_to_onnx")
+    print("generation_mindspore_to_onnx")
+    
+
+    
+    
+    # 设置执行环境
+    if backend_target:
+        output_str += f"# 设置MindSpore执行环境\n"
+        output_str += f"ms.set_context(device_target='{backend_target.upper()}', mode=ms.GRAPH_MODE)\n\n"
+    
+    # 第一个模型代码生成
+    output_str += "# 模型 1 定义与ONNX转换\n"
+    output_str += mindspore_to_onnx_code(
+        model=model_0,
+        input_dict=input_dict_0,
+        data_output_path=f"{0}.pickle", 
+        index=0, 
+        output_import=False,
+        device=backend_target
+    )
+    output_str += "\n\n"
+    
+    # 第二个模型代码生成
+    output_str += "# 模型 2 定义与ONNX转换\n"
+    output_str += mindspore_to_onnx_code(
+        model=model_1,
+        input_dict=input_dict_1,
+        data_output_path=f"{1}.pickle", 
+        index=1, 
+        output_import=False,
+        device=backend_target
+    )
+    output_str += "\n\n"
+    
+    # MindSpore模型直接执行
+    output_str += "# 直接使用MindSpore执行模型\n"
+    output_str += f"def infer_mindspore(model, input_dict):\n"
+    output_str += f"{TAB}if isinstance(input_dict, dict):\n"
+    output_str += f"{TAB}{TAB}# 处理字典形式的输入\n"
+    output_str += f"{TAB}{TAB}ms_inputs = {{name: Tensor(value) for name, value in input_dict.items()}}\n"
+    output_str += f"{TAB}{TAB}output = model(**ms_inputs)\n"
+    output_str += f"{TAB}else:\n"
+    output_str += f"{TAB}{TAB}# 处理列表形式的输入\n"
+    output_str += f"{TAB}{TAB}ms_inputs = [Tensor(value) for value in input_dict]\n"
+    output_str += f"{TAB}{TAB}output = model(*ms_inputs)\n"
+    output_str += f"{TAB}# 将输出转换为NumPy数组\n"
+    output_str += f"{TAB}if isinstance(output, (list, tuple)):\n"
+    output_str += f"{TAB}{TAB}result = [o.asnumpy() if isinstance(o, ms.Tensor) else np.array(o) for o in output]\n"
+    output_str += f"{TAB}else:\n"
+    output_str += f"{TAB}{TAB}result = output.asnumpy() if isinstance(output, ms.Tensor) else np.array(output)\n"
+    output_str += f"{TAB}return result\n\n"
+
+    # 执行MindSpore模型
+    output_str += f"# 执行MindSpore模型\n"
+    output_str += f"ms_out_0 = infer_mindspore(model_0, input_dict_0)\n"
+    output_str += f"ms_out_1 = infer_mindspore(model_1, input_dict_1)\n\n"
+    
+    # 将MindSpore输出转换为字典格式
+    output_str += f"# 将输出转换为统一格式\n"
+    output_str += f"if isinstance(ms_out_0, list):\n"
+    output_str += f"{TAB}ms_output_0 = dict(zip(output_names_0, ms_out_0))\n"
+    output_str += f"else:\n"
+    output_str += f"{TAB}ms_output_0 = {{output_names_0[0]: ms_out_0}}\n\n"
+    
+    output_str += f"if isinstance(ms_out_1, list):\n"
+    output_str += f"{TAB}ms_output_1 = dict(zip(output_names_1, ms_out_1))\n"
+    output_str += f"else:\n"
+    output_str += f"{TAB}ms_output_1 = {{output_names_1[0]: ms_out_1}}\n\n"
+    
+    # ONNX Runtime执行
+    output_str += "# 使用ONNX Runtime执行转换后的模型\n"
+    output_str += mindspore_to_onnx(
+        output_names=list(model_0.output_like.keys()),
+        onnx_path=f"{0}.onnx",
+        input_dict=input_dict_0,
+        index=0,
+        output_import=False,
+        enable_opt=True
+    )
+    output_str += "\n"
+    output_str += mindspore_to_onnx(
+        output_names=list(model_1.output_like.keys()),
+        onnx_path=f"{1}.onnx",
+        input_dict=input_dict_1,
+        index=1,
+        output_import=False,
+        enable_opt=True
+    )
+    output_str += f"output_name_dict = {output_map}\n\n"
+    
+    # 比较MindSpore和ONNX Runtime结果
+    output_str += "# 比较MindSpore和ONNX Runtime结果\n"
+    output_str += f"print('=========================')\n"
+    output_str += f"print('对比MindSpore和ONNX Runtime结果')\n"
+    output_str += f"try:\n"
+    output_str += f"{TAB}for tensor_name in output_names_0:\n"
+    output_str += f"{TAB}{TAB}testing.assert_allclose(ms_output_0[tensor_name], output_0[tensor_name], rtol=1e-3, atol=1e-3, " \
+                f"err_msg=f'模型1在{{tensor_name}}处的结果不一致')\n"
+    output_str += f"{TAB}print(\"模型1: MindSpore和ONNX Runtime结果一致\")\n"
+    output_str += f"except AssertionError as e:\n"
+    output_str += f"{TAB}print(\"模型1: MindSpore和ONNX Runtime结果不一致\")\n"
+    output_str += f"{TAB}print(e)\n"
+    
+    output_str += f"try:\n"
+    output_str += f"{TAB}for tensor_name in output_names_1:\n"
+    output_str += f"{TAB}{TAB}testing.assert_allclose(ms_output_1[tensor_name], output_1[tensor_name], rtol=1e-3, atol=1e-3, " \
+                f"err_msg=f'模型2在{{tensor_name}}处的结果不一致')\n"
+    output_str += f"{TAB}print(\"模型2: MindSpore和ONNX Runtime结果一致\")\n"
+    output_str += f"except AssertionError as e:\n"
+    output_str += f"{TAB}print(\"模型2: MindSpore和ONNX Runtime结果不一致\")\n"
+    output_str += f"{TAB}print(e)\n"
+    output_str += f"print('=========================')\n\n"
+    
+    # 比较两个模型结果
+    output_str += diff_two_tensors("output_0", "output_1", "output_name_dict", "ONNX Runtime模型之间的对比")
+    output_str += "\n"
+    output_str += diff_two_tensors("ms_output_0", "ms_output_1", "output_name_dict", "MindSpore模型之间的对比")
+    
+    return output_str
 
 def main():
     parser = argparse.ArgumentParser(description="generate code from a bug report")
@@ -930,9 +1216,70 @@ def main():
                         f.write(output_str)
                 case _:
                     raise NotImplementedError
-        case _:
-            raise NotImplementedError
+        case "mindspore":
+            if bug_report.eq_testcase is not None:
+                ms_path_1 = os.path.join(input_path, "t1", "model.mindir")
+                ms_path_2 = os.path.join(input_path, "t2", "model.mindir")
+                input_1 = bug_report.testcase.oracle.input
+                input_2 = bug_report.eq_testcase.oracle.input
+                
+                
 
+                testcases = [(ms_path_1, input_1, bug_report.testcase),
+                             (ms_path_2, input_2, bug_report.eq_testcase)]
+            else:
+                ms_path = os.path.join(input_path, "model.mindir")
+                input_dict = bug_report.testcase.oracle.input
+                testcases = [(ms_path, input_dict, bug_report.testcase)]
+                
+            match desired_code:
+                case "mindspore":
+                    if len(testcases) == 1:
+                        # 单个模型情况
+                        model = testcases[0][2].model
+                        input_dict = testcases[0][1]
+                        output_str = mindspore_to_onnx_code(
+                            model=model, 
+                            input_dict=input_dict,
+                            data_output_path=os.path.join(output_path, f"{0}.pickle"), 
+                            index=0, 
+                            output_import=True,
+                            device=backend_target
+                        )
+                        ## debug
+                        print(mindspore_to_onnx)
+                        
+                        output_str += "\n"
+                        output_str += mindspore_to_onnx(
+                            output_names=list(model.output_like.keys()),
+                            onnx_path=f"{0}.onnx",
+                            input_dict=input_dict,
+                            data_output_path=os.path.join(output_path, f"{0}.pickle"),
+                            index=0,
+                            output_import=False,
+                            enable_opt=True
+                        )
+                    else:
+                        # 两个模型比较的情况
+                        output_str = f"# input dict: " \
+                                    f"{bug_report.testcase.model.corresponding_input_map(bug_report.eq_testcase.model)}\n"
+                        output_str += "\n"
+                        
+                        # 使用新实现的生成函数
+                        output_str += generation_mindspore_to_onnx(
+                            model_0=bug_report.testcase.model,
+                            model_1=bug_report.eq_testcase.model,
+                            input_dict_0=input_1,
+                            input_dict_1=input_2,
+                            output_map=bug_report.other_info['output_map'],
+                            backend_target=backend_target
+                        )
+                    
+                    with open(os.path.join(output_path, f"test.py"), "w+") as f:
+                        f.write(output_str)
+                
+                case _:
+                    raise NotImplementedError
 
 if __name__ == '__main__':
     main()

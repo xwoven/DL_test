@@ -4,11 +4,11 @@
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.8%2B-green)](https://www.python.org/)
-[![Framework](https://img.shields.io/badge/Framework-MindSpore%20|%20OpenVINO-orange)]()
+[![Framework](https://img.shields.io/badge/Framework-MindSpore%20|%20OpenVINO%20|%20MNN-orange)]()
 
 ## 📖 Introduction
 
-**Rosetta-Fuzzer** is an automated fuzzing framework designed to rapidly adapt deep learning compiler fuzzers to new backends (e.g., **MindSpore**, **OpenVINO**) using Large Language Models (LLMs).
+**Rosetta-Fuzzer** is an automated fuzzing framework designed to rapidly adapt deep learning compiler fuzzers to new backends (e.g., **MindSpore**, **OpenVINO**, **MNN**) using Large Language Models (LLMs).
 
 Just as the **Rosetta Stone** unlocked the secrets of ancient hieroglyphs, **Rosetta-Fuzzer** translates abstract graph intermediate representations (IR) into framework-specific operator implementations automatically. This significantly reduces the manual effort required to support new DL frameworks in fuzzing campaigns.
 
@@ -16,7 +16,7 @@ Just as the **Rosetta Stone** unlocked the secrets of ancient hieroglyphs, **Ros
 
 - **🤖 LLM-Driven Auto-Adaptation**: Automatically generates operator lowering code (e.g., `forward` functions) for new frameworks using LLMs (e.g., GPT-4, DeepSeek).
 - **🔄 Self-Correcting Loop**: Implements a "Generation-Verification-Refinement" loop where execution errors are fed back to the LLM to fix generated code iteratively.
-- **🚀 Multi-Backend Support**: Successfully adapted for **MindSpore** and **OpenVINO**, enabling immediate fuzzing capabilities on these platforms.
+- **🚀 Multi-Backend Support**: Successfully adapted for **MindSpore**, **OpenVINO**, and **MNN**, enabling immediate fuzzing capabilities on these platforms.
 - **🐛 Effective Bug Finding**: Inherits the powerful graph generation and equality saturation capabilities of [NNSmith](https://github.com/seclab-ucr/nnsmith) / PolyJuice to detect crash and inconsistency bugs.
 
 ## 🛠️ Architecture
@@ -36,17 +36,19 @@ Rosetta-Fuzzer extends the existing fuzzing infrastructure with an **Auto-Adapte
 - Python 3.8+
 - [MindSpore](https://www.mindspore.cn/) (for MindSpore backend)
 - [OpenVINO](https://docs.openvino.ai/) (for OpenVINO backend)
+- [MNN](https://github.com/alibaba/MNN) (for MNN backend)
 - Rust (for the equality saturation engine)
 
 ### Installation
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-username/Rosetta-Fuzzer.git
+git clone https://github.com/xwoven/Rosetta-Fuzzer.git
 cd Rosetta-Fuzzer
 
-# Install dependencies
-pip install -r requirements.txt
+# Create and activate conda environment (Recommended)
+conda env create -f environment.yml
+conda activate Rosetta
 
 # Setup environment variables
 export PYTHONPATH="$PWD"
@@ -62,20 +64,39 @@ To fuzz MindSpore using the adapted backend:
 
 ```bash
 python3 nnsmith/cli/equivalent_fuzz.py \
-    model.type=onnx \
-    backend.type=mindspore \
-    mgen.max_nodes=5 \
-    mgen.timeout_ms=10000
+  fuzz.time=10min \
+  model.type=mindspore \
+  backend.type=mindspore \
+  backend.target=cpu \
+  fuzz.root=/home/nanchang/xw/ms_test/report_mindspore \
+  debug.viz=true \
+  mgen.max_nodes=5
 ```
 
 To fuzz OpenVINO:
 
 ```bash
 python3 nnsmith/cli/equivalent_fuzz.py \
-    model.type=onnx \
-    backend.type=openvino \
-    mgen.max_nodes=5 \
-    mgen.timeout_ms=10000
+  fuzz.time=10min \
+  model.type=onnx \
+  backend.type=openvino \
+  backend.target=cpu \
+  fuzz.root=/home/nanchang/xw/ms_test/report_open \
+  debug.viz=true \
+  mgen.max_nodes=5
+```
+
+To fuzz MNN:
+
+```bash
+python3 nnsmith/cli/equivalent_fuzz.py \
+  fuzz.time=10min \
+  model.type=onnx \
+  backend.type=mnn \
+  backend.target=cpu \
+  fuzz.root=./report_mnn \
+  debug.viz=true \
+  mgen.max_nodes=5
 ```
 
 ## 🏆 Trophies
@@ -84,13 +105,13 @@ Rosetta-Fuzzer has found multiple bugs in widely used DL compilers. Here are som
 
 | ID | Backend | Type | Status | Description |
 |----|---------|------|--------|-------------|
-| #1 | MindSpore | Crash | Reported | Crash triggered by specific tensor shapes in Conv2d |
-| #2 | OpenVINO | Inconsistency | Fixed | Numerical mismatch in reduction operations |
-| ... | ... | ... | ... | ... |
+| #1 | MindSpore | Inconsistency | Reported | `Where` operator with `float16` and specific memory layout causes numerical mismatch |
+| #2 | OpenVINO | Crash | Reported | `VariadicSplit` compilation failure on CPU ("Default output not supported") |
+| #3 | OpenVINO | Crash | Reported | Crash triggered by `ReduceMax` with `uint8` inputs |
 
 ## 🤝 Acknowledgement
 
-This project is built upon the excellent work of [NNSmith](https://github.com/seclab-ucr/nnsmith) and [PolyJuice](https://github.com/Monstermichl/PolyJuice). We thank the authors for their contributions to the community.
+<!-- This project is built upon the excellent work of [NNSmith](https://github.com/seclab-ucr/nnsmith) and [PolyJuice](https://github.com/Monstermichl/PolyJuice). We thank the authors for their contributions to the community. -->
 
 ## 📄 License
 

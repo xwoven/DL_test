@@ -164,3 +164,8 @@ cython_debug/
 # Exclude
 !requirements/**/*.txt
 .DS_Store
+
+# Exclude MNN and report directories
+MNN/
+report*/
+# BUG/
